@@ -12,9 +12,9 @@ jupyter: python3
 
 **Q3: How have improvements in life expectancy differed across countries?**
 
-**Big question:** How has global development changed since 1960, and have the gaps between countries narrowed or widened?
-This page answers the *health* side, focusing on 1990–2019, of that question using **life expectancy at birth (years)** from the World Bank
-World Development Indicators (1990–2019, 195 countries with data at both ends).
+**Big question:** How has global development changed since 1999, and have the gaps between countries narrowed or widened?
+This page answers the *health* side, focusing on 1999–2019, of that question using **life expectancy at birth (years)** from the World Bank
+World Development Indicators (1999–2019, 196 countries with data at both ends).
 
 
 ```{python}
@@ -28,7 +28,7 @@ from plotly.subplots import make_subplots
 # (indicator SP.DYN.LE00.IN) joined to the country metadata file, with regional aggregates dropped.
 df = pd.read_csv("life_expectancy.csv")
 df = df.dropna(subset=["life_exp"])
-df = df[df.year.between(1990, 2019)]   # every chart covers 1990–2019
+df = df[df.year.between(1999, 2019)]   # every chart covers 1999–2019
 
 REGIONS = ["Sub-Saharan Africa", "South Asia", "East Asia & Pacific", "Middle East & North Africa",
            "Latin America & Caribbean", "Europe & Central Asia", "North America"]
@@ -53,7 +53,7 @@ print(f"{df.country.nunique()} countries, {df.year.min()}–{df.year.max()}")
 ## Graph 1 — Range chart: Has the gap between countries closed?
 The light band covers the middle 80% of countries (10th–90th percentile), the darker band the middle 50%,
 and the line is the median country. Hover anywhere to see that year's median and the size of the gap.
-The bottom of the range barely moved through the 1990s, so the gap only began to close after 2000.
+The gap held steady until the early 2000s, then closed every year as the bottom of the range climbed.
 
 ```{python}
 #| label: health-range-chart
@@ -78,23 +78,23 @@ fig.update_yaxes(title="Life expectancy at birth (years)", range=[40, 90], showg
 fig.update_xaxes(title=None, dtick=5)
 
 gap = (s.p90 - s.p10).round(1)
-style(fig, "Everyone moved up, but the gap between countries only started shrinking after 2000",
-      f"Gap between the 90th and 10th percentile country: {gap[1990]} yrs (1990) → {gap[2000]} (2000) → {gap[2010]} (2010) → {gap[2019]} (2019)",
+style(fig, "Everyone moved up, and the gap between countries shrank steadily after the early 2000s",
+      f"Gap between the 90th and 10th percentile country: {gap[1999]} yrs (1999) → {gap[2005]} (2005) → {gap[2010]} (2010) → {gap[2019]} (2019)",
       height=560).show()
 ```
 
-**Takeaway:** Life expectancy rose almost everywhere, but the gap between countries did not start closing until after 2000. The median country went from 68.3 to 74.2 years. The gap between the 90th- and 10th-percentile countries widened slightly from 26.7 years (1990) to 27.5 (2000), then fell to 20.5 by 2019 as the bottom of the range caught up.
+**Takeaway:** Life expectancy rose almost everywhere, and the gap between countries narrowed. The median country went from 69.8 to 74.2 years. The gap between the 90th- and 10th-percentile countries stayed around 27 years until 2004, then fell every year to 20.5 by 2019 as the bottom of the range climbed from 50.1 to 61.6 years.
 
 ## Graph 2 — Dumbbell chart: Where did each country start, and how far did it move?
-Each row is a country; dots mark **1990 → 2005 → 2019** (light → dark),
+Each row is a country; dots mark **1999 → 2005 → 2019** (light → dark),
 so you can see the movement, and a backwards step shows up when the middle dot falls left of the first.
 Rows are sorted by total gain. Pick a region (or the biggest/smallest gainers) from the dropdown; hover any row for exact numbers.
 
 ```{python}
 #| label: health-dumbbell
-w = df.pivot(index="country", columns="year", values="life_exp")[[1990, 2005, 2019]].dropna()
-w.columns = ["y1990", "y2005", "y2019"]
-w["gain"] = w.y2019 - w.y1990
+w = df.pivot(index="country", columns="year", values="life_exp")[[1999, 2005, 2019]].dropna()
+w.columns = ["y1999", "y2005", "y2019"]
+w["gain"] = w.y2019 - w.y1999
 w = w.join(df.drop_duplicates("country").set_index("country")[["region"]])
 
 views = [("Biggest gains (top 20)", w.nlargest(20, "gain")),
@@ -108,12 +108,12 @@ for i, (name, sub) in enumerate(views):
     # connectors: one segment per country spanning min→max of the three years
     xs, ys = [], []
     for c, r in sub.iterrows():
-        xs += [min(r.y1990, r.y2005, r.y2019), max(r.y1990, r.y2005, r.y2019), None]; ys += [c, c, None]
+        xs += [min(r.y1999, r.y2005, r.y2019), max(r.y1999, r.y2005, r.y2019), None]; ys += [c, c, None]
     fig.add_trace(go.Scatter(x=xs, y=ys, mode="lines", line=dict(color=GREY_LINE, width=2), hoverinfo="skip",
                              showlegend=False, visible=vis))
-    cd = np.c_[sub.y1990, sub.y2005, sub.y2019, sub.gain]
-    ht = "<b>%{y}</b><br>1990: %{customdata[0]:.1f}<br>2005: %{customdata[1]:.1f}<br>2019: %{customdata[2]:.1f}<br>Gain: <b>+%{customdata[3]:.1f} yrs</b><extra></extra>"
-    for col, colr, lab in [("y1990", BLUE_LIGHT, "1990"), ("y2005", BLUE_MID, "2005"), ("y2019", BLUE_DARK, "2019")]:
+    cd = np.c_[sub.y1999, sub.y2005, sub.y2019, sub.gain]
+    ht = "<b>%{y}</b><br>1999: %{customdata[0]:.1f}<br>2005: %{customdata[1]:.1f}<br>2019: %{customdata[2]:.1f}<br>Gain: <b>%{customdata[3]:+.1f} yrs</b><extra></extra>"
+    for col, colr, lab in [("y1999", BLUE_LIGHT, "1999"), ("y2005", BLUE_MID, "2005"), ("y2019", BLUE_DARK, "2019")]:
         fig.add_trace(go.Scatter(x=sub[col], y=y, mode="markers", name=lab, customdata=cd, hovertemplate=ht,
                                  marker=dict(color=colr, size=10, line=dict(color="white", width=1.5)),
                                  visible=vis, showlegend=(i == 0)))
@@ -127,15 +127,15 @@ fig.update_layout(updatemenus=[dict(buttons=buttons, x=1, xanchor="right", y=1.0
 fig.update_xaxes(title="Life expectancy at birth (years)", range=[25, 88], showgrid=True, gridcolor="#eee")
 fig.update_yaxes(title=None, tickfont=dict(size=11))
 style(fig, "Countries that started lowest moved the furthest",
-      "Each row is one country · light dot = 1990, middle = 2005, dark = 2019 · sorted by total gain",
+      "Each row is one country · light dot = 1999, middle = 2005, dark = 2019 · sorted by total gain",
       height=heights[0]).show()
 ```
 
-**Takeaway:** In general, the countries that started lowest gained the most: the lower a country's 1990 life expectancy, the more it gained (correlation −0.68). Rwanda gained the most (+35.6 years), followed by Timor-Leste, Ethiopia, Bhutan and Niger. The exceptions are in southern Africa: Lesotho (−5.5 years) and Eswatini (−1.8) ended lower than they started.
+**Takeaway:** The countries that started lowest gained the most: the lower a country's 1999 life expectancy, the more it gained (correlation −0.79). Rwanda gained the most (+22.4 years), followed by Zambia, Malawi, Botswana and Uganda. Only Syria (−0.2) and Grenada (−0.1) ended slightly lower than they started, but 12 countries were lower in 2005 than in 1999, including five in southern Africa (Eswatini, Lesotho, Namibia, South Africa, Zimbabwe) and four in the former Soviet Union.
 
-## Graph 3 — Heatmap: What happened *in between* 1990 and 2019?
+## Graph 3 — Heatmap: What happened *in between* 1999 and 2019?
 Each row is a region (overview) or a country (drill-down), each column a year. **Darker blue = longer life expectancy.**
-This makes setbacks visible that the 1990-vs-2019 comparison hides — e.g. the 1990s–2000s fade in southern Africa.
+This makes setbacks visible that the 1999-vs-2019 comparison hides — e.g. the early-2000s dip in southern Africa.
 **Drag a box over any area to zoom in** (double-click to reset), and use the dropdown to drill into a region.
 
 ```{python}
@@ -146,7 +146,7 @@ reg_med = df.groupby(["region", "year"]).life_exp.median().unstack().reindex(REG
 views = [("All regions (median country)", reg_med)]
 for r in REGIONS:
     m = df[df.region == r].pivot(index="country", columns="year", values="life_exp").reindex(columns=years)
-    m = m.loc[m[1990].sort_values(na_position="last").index]   # lowest 1990 start at the top
+    m = m.loc[m[1999].sort_values(na_position="last").index]   # lowest 1999 start at the top
     views.append((r, m))
 
 fig = go.Figure(); heights = []
@@ -169,10 +169,10 @@ fig.update_layout(updatemenus=[dict(buttons=buttons, x=0, xanchor="left", y=1.0,
 fig.update_yaxes(autorange="reversed", title=None, tickfont=dict(size=11))
 fig.update_xaxes(dtick=5, title=None, side="bottom", tickfont=dict(size=13))
 style(fig, "Progress was steady in most regions — but southern Africa went backwards until the mid-2000s",
-      "Darker = longer life · countries sorted by their 1990 value (lowest at top) · drag to zoom, dropdown to drill down",
+      "Darker = longer life · countries sorted by their 1999 value (lowest at top) · drag to zoom, dropdown to drill down",
       height=heights[0])
 fig.update_layout(margin=dict(t=150, l=190), yaxis=dict(tickfont=dict(size=13)))
 fig.show()
 ```
 
-**Takeaway:** Most regions improved steadily, and South Asia gained the most (median country 58.0 → 71.3 years). Sub-Saharan Africa stood still through the 1990s because of HIV/AIDS: Eswatini, Lesotho and Zimbabwe each lost roughly 15–20 years before recovering after 2005, and Rwanda's 1994 genocide shows as a sharp drop. These setbacks explain why the overall gap only began closing after 2000.
+**Takeaway:** Most regions improved steadily. Sub-Saharan Africa gained the most (median country 51.0 → 62.9 years), followed by South Asia (62.3 → 71.3). Southern Africa is the exception early on: because of HIV/AIDS, Eswatini and Lesotho fell about 7 years to roughly 42.5 by 2005–06, and Zimbabwe bottomed out at 43.1 in 2004, before all three recovered. These setbacks explain why the overall gap only began closing after the early 2000s.
