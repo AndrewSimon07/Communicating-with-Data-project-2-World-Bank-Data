@@ -10,6 +10,9 @@ execute:
 jupyter: python3
 ---
 
+**Q3: How have improvements in life expectancy differed across countries?**
+Life expectancy at birth (years), World Bank World Development Indicators, 1960–2019.
+
 ```{python}
 #| label: health-setup
 import pandas as pd
@@ -40,6 +43,10 @@ def style(fig, title, subtitle, height=520):
     return fig
 ```
 
+## Has the gap between countries closed?
+
+The light band covers the middle 80% of countries (10th–90th percentile), the darker band the middle 50%, and the line is the median country. Every country moved up and the spread narrowed, but the bottom of the range stalled from about 1980 to 2000. Hover to see each year's median and gap.
+
 ```{python}
 #| label: health-range-chart
 g = df.groupby("year").life_exp
@@ -69,6 +76,12 @@ style(fig, "Everyone moved up, and the gap between countries shrank — but not 
       f"Gap between the 90th and 10th percentile country: {gap[1960]} yrs (1960) → {gap[1980]} (1980) → {gap[2000]} (2000) → {gap[2019]} (2019)",
       height=560).show()
 ```
+
+**Takeaway:** The health gap narrowed, but not steadily. The median country went from 54.7 to 74.2 years, and the gap between the 90th and 10th percentile country fell from 32.4 years (1960) to 20.5 (2019). The gap made no progress between 1980 and 2000, when it stayed at 27.5 years.
+
+## Where did each country start, and how far did it move?
+
+Each row is a country, with dots for 1960, 1990 and 2019 (light to dark), sorted by total gain. Countries that started lowest generally gained the most; a middle dot left of the first marks a step backwards. Use the dropdown to pick a region or the biggest/smallest gainers.
 
 ```{python}
 #| label: health-dumbbell
@@ -111,6 +124,12 @@ style(fig, "Countries that started lowest moved the furthest",
       height=heights[0]).show()
 ```
 
+**Takeaway:** Countries that started lowest caught up. The biggest gainers (Maldives, Bhutan, Yemen) started near the bottom in 1960, while the smallest gainers (Ukraine, Latvia, Bulgaria) were already high. Across all 189 countries, the lower a country's 1960 life expectancy, the more it gained (correlation −0.81).
+
+## What happened in between 1960 and 2019?
+
+Each row is a region (overview) or a country (drill-down), each column a year; darker blue means longer life. This shows setbacks the start-vs-end comparison hides, such as the 1990s–2000s fade in southern Africa. Drag a box to zoom (double-click to reset) and use the dropdown to drill into a region.
+
 ```{python}
 #| label: health-heatmap
 years = sorted(df.year.unique())
@@ -147,3 +166,5 @@ style(fig, "Progress was steady in most regions — but not everywhere, every ye
 fig.update_layout(margin=dict(t=150, l=190), yaxis=dict(tickfont=dict(size=13)))
 fig.show()
 ```
+
+**Takeaway:** Most regions improved steadily year after year, but progress was not universal. Sub-Saharan Africa, especially southern Africa, faded through the 1990s–2000s during the HIV/AIDS epidemic, and crises such as Rwanda in 1994 show up as sharp one-off drops. These setbacks are why the overall gap stalled from 1980 to 2000.
