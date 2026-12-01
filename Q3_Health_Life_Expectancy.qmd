@@ -1,0 +1,275 @@
+---
+title: "Q3 – Health: How have improvements in life expectancy differed across countries?"
+author: "Harry Savko"
+format:
+  html:
+    code-fold: true
+    code-summary: "Show code"
+    toc: true
+    embed-resources: true
+execute:
+  warning: false
+  message: false
+jupyter: python3
+---
+
+**Big question:** How has global development changed since 1960, and have the gaps between countries narrowed or widened?
+This page answers the *health* side of that question using **life expectancy at birth (years)** from the World Bank
+World Development Indicators (1960–2019, 189 countries with data at both ends).
+
+### What changed after the P2 design critique
+| Feedback | Source | Revision |
+|---|---|---|
+| Life-expectancy graph needs a *neater scatterplot* or a *heatmap* | **TA** | Viz 3 is a country × year **heatmap**; Viz 4 is a **cleaned-up scatterplot** split into one small panel per region |
+| Make the heat map more interactive (an area to drag across) | **TA** | Heatmaps support **drag-to-zoom** on any block of years/countries and a **region dropdown** |
+| Box plot: "cannot discern different countries – only range" | Our own issue + Groups 3, 7 | Box plot replaced by a **range chart** (Viz 1) whose min/max edges name the country on hover, plus a **dumbbell chart** (Viz 2) that shows every country |
+| Scatter: "only compares 1960 and 2019 – hides what happened in between" | Our own issue + Group 3 | Dumbbells add a **1990 midpoint**; the heatmap shows **every year**; the scatter can switch the end year (1980 / 2000 / 2019) |
+| Too many maps and timelines; add hover/click interaction | Groups 4, 5 | **No maps and no play-button timelines.** Interaction is hover tooltips, dropdowns, legend clicks, and drag-to-zoom |
+| Let users zoom into continents instead of only the whole world | Groups 1, 5 | Every chart has a **region filter** |
+| Darker color should mean a higher value | Group 2 | Heatmap uses one blue scale: **dark = longer life** |
+| Too much data on one chart; filtering needed | Group 3 | Spaghetti chart of 189 grey lines is gone; charts start from an overview and drill down by region |
+| Watch how events in certain years can skew the picture | Group 3 | Crises (Cambodia 1977, Rwanda 1994, southern Africa's HIV era) are **labeled** rather than hidden |
+| Look at Simpson's paradox; questions could go deeper (covariates) | Group 5 | Viz 4 compares **each region's trend line with the global one** |
+| Connect back to the big question at the end | Group 5 | Takeaways section at the bottom |
+
+```{python}
+import pandas as pd
+import numpy as np
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
+
+# Tidy file: one row per country-year. Built from the repo's health/health-raw-2021.csv
+# (indicator SP.DYN.LE00.IN) joined to the country metadata file, with regional aggregates dropped.
+df = pd.read_csv("life_expectancy.csv")
+df = df.dropna(subset=["life_exp"])
+
+REGIONS = ["Sub-Saharan Africa", "South Asia", "East Asia & Pacific", "Middle East & North Africa",
+           "Latin America & Caribbean", "Europe & Central Asia", "North America"]
+
+# Shared style: one blue family, grey for context, orange only for the global reference
+BLUE_LIGHT, BLUE_MID, BLUE_DARK = "#84b9f3", "#257de0", "#0e3d7e"
+GREY, GREY_LINE, ORANGE = "#dddddd", "#bdbdbd", "#f47230"
+FONT = dict(family="Helvetica, Arial, sans-serif", size=13, color="#191919")
+
+def style(fig, title, subtitle, height=520):
+    fig.update_layout(
+        title=dict(text=f"<b>{title}</b><br><span style='font-size:13px;color:#666'>{subtitle}</span>",
+                   x=0.01, xanchor="left"),
+        template="simple_white", font=FONT, height=height,
+        margin=dict(l=70, r=30, t=110, b=60), hoverlabel=dict(bgcolor="white", font_size=12),
+    )
+    return fig
+
+print(f"{df.country.nunique()} countries, {df.year.min()}–{df.year.max()}")
+```
+
+## Viz 1 — Range chart: has the gap between countries closed?
+*Replaces the box plot.* The light band covers the middle 80% of countries (10th–90th percentile), the darker band the middle 50%,
+and the line is the median country. The dotted edges are the single **lowest and highest** countries — **hover them to see which
+country it is** that year. Use the dropdown to zoom into one region.
+
+```{python}
+def band_stats(sub):
+    g = sub.groupby("year").life_exp
+    s = pd.DataFrame({"p10": g.quantile(.10), "p25": g.quantile(.25), "p50": g.median(),
+                      "p75": g.quantile(.75), "p90": g.quantile(.90)})
+    lo = sub.loc[g.idxmin()].set_index("year"); hi = sub.loc[g.idxmax()].set_index("year")
+    s["min"], s["min_c"] = lo.life_exp, lo.country
+    s["max"], s["max_c"] = hi.life_exp, hi.country
+    return s
+
+groups = [("All countries", df)] + [(r, df[df.region == r]) for r in REGIONS if r != "North America"]
+fig = go.Figure()
+per = 6  # traces per group
+for i, (name, sub) in enumerate(groups):
+    s = band_stats(sub); vis = (i == 0); x = s.index
+    fig.add_trace(go.Scatter(x=x, y=s.p90, line=dict(width=0), hoverinfo="skip", showlegend=False, visible=vis))
+    fig.add_trace(go.Scatter(x=x, y=s.p10, fill="tonexty", fillcolor="rgba(132,185,243,0.35)", line=dict(width=0),
+                             name="Middle 80% of countries", hoverinfo="skip", visible=vis))
+    fig.add_trace(go.Scatter(x=list(x) + list(x[::-1]), y=list(s.p75) + list(s.p25[::-1]), fill="toself",
+                             fillcolor="rgba(37,125,224,0.40)", line=dict(width=0), name="Middle 50%",
+                             hoverinfo="skip", visible=vis))
+    fig.add_trace(go.Scatter(x=x, y=s.p50, line=dict(color=BLUE_DARK, width=2.5), name="Median country",
+                             customdata=np.c_[s.p10, s.p90, s.p90 - s.p10],
+                             hovertemplate="<b>%{x}</b><br>Median: %{y:.1f} yrs<br>10th–90th pct: %{customdata[0]:.1f}–%{customdata[1]:.1f}"
+                                           "<br>Gap (90th−10th): <b>%{customdata[2]:.1f} yrs</b><extra></extra>", visible=vis))
+    fig.add_trace(go.Scatter(x=x, y=s["max"], line=dict(color=BLUE_DARK, width=1, dash="dot"), name="Highest country",
+                             customdata=s.max_c, hovertemplate="%{x} highest: <b>%{customdata}</b> (%{y:.1f})<extra></extra>", visible=vis))
+    fig.add_trace(go.Scatter(x=x, y=s["min"], line=dict(color="#666", width=1, dash="dot"), name="Lowest country",
+                             customdata=s.min_c, hovertemplate="%{x} lowest: <b>%{customdata}</b> (%{y:.1f})<extra></extra>", visible=vis))
+
+notes = [dict(x=1977, y=18.9, text="Cambodia 1977<br>(Khmer Rouge)", ax=40, ay=10),
+         dict(x=1993, y=26.2, text="Rwanda 1993–94<br>(civil war, genocide)", ax=-30, ay=25),
+         dict(x=1997, y=49.5, text="Bottom of the range stalls 1980–2000<br>(HIV/AIDS in southern Africa)", ax=110, ay=95)]
+ann = [dict(**n, showarrow=True, arrowhead=0, arrowcolor="#999", font=dict(size=11, color="#444")) for n in notes]
+
+buttons = []
+for i, (name, _) in enumerate(groups):
+    v = [False] * (per * len(groups)); v[i*per:(i+1)*per] = [True] * per
+    buttons.append(dict(label=name, method="update", args=[{"visible": v}, {"annotations": ann if i == 0 else []}]))
+fig.update_layout(updatemenus=[dict(buttons=buttons, x=1, xanchor="right", y=1.13, yanchor="bottom", showactive=True)],
+                  annotations=ann, hovermode="x unified", legend=dict(orientation="h", y=-0.15))
+fig.update_yaxes(title="Life expectancy at birth (years)", range=[10, 90], showgrid=True, gridcolor="#eee")
+fig.update_xaxes(title=None, dtick=10)
+
+s_all = band_stats(df)
+gap = (s_all.p90 - s_all.p10).round(1)
+style(fig, "Everyone moved up, and the gap between countries shrank — but not steadily",
+      f"Gap between the 90th and 10th percentile country: {gap[1960]} yrs (1960) → {gap[1980]} (1980) → {gap[2000]} (2000) → {gap[2019]} (2019)",
+      height=560).show()
+```
+
+## Viz 2 — Dumbbell chart: where did each country start, and how far did it move?
+*Fixes "cannot discern different countries."* Each row is a country; dots mark **1960 → 1990 → 2019** (light → dark),
+so you can see the movement, and a backwards step shows up when the middle dot falls left of the first.
+Rows are sorted by total gain. Pick a region (or the biggest/smallest gainers) from the dropdown; hover any row for exact numbers.
+
+```{python}
+w = df.pivot(index="country", columns="year", values="life_exp")[[1960, 1990, 2019]].dropna()
+w.columns = ["y1960", "y1990", "y2019"]
+w["gain"] = w.y2019 - w.y1960
+w = w.join(df.drop_duplicates("country").set_index("country")[["region"]])
+
+views = [("Biggest gains (top 20)", w.nlargest(20, "gain")),
+         ("Smallest gains (bottom 20)", w.nsmallest(20, "gain"))] + \
+        [(r, w[w.region == r]) for r in REGIONS]
+
+fig = go.Figure(); per = 4; heights = []
+for i, (name, sub) in enumerate(views):
+    sub = sub.sort_values("gain"); vis = (i == 0); y = sub.index
+    heights.append(max(420, 26 * len(sub) + 160))
+    # connectors: one segment per country spanning min→max of the three years
+    xs, ys = [], []
+    for c, r in sub.iterrows():
+        xs += [min(r.y1960, r.y1990, r.y2019), max(r.y1960, r.y1990, r.y2019), None]; ys += [c, c, None]
+    fig.add_trace(go.Scatter(x=xs, y=ys, mode="lines", line=dict(color=GREY_LINE, width=2), hoverinfo="skip",
+                             showlegend=False, visible=vis))
+    cd = np.c_[sub.y1960, sub.y1990, sub.y2019, sub.gain]
+    ht = "<b>%{y}</b><br>1960: %{customdata[0]:.1f}<br>1990: %{customdata[1]:.1f}<br>2019: %{customdata[2]:.1f}<br>Gain: <b>+%{customdata[3]:.1f} yrs</b><extra></extra>"
+    for col, colr, lab in [("y1960", BLUE_LIGHT, "1960"), ("y1990", BLUE_MID, "1990"), ("y2019", BLUE_DARK, "2019")]:
+        fig.add_trace(go.Scatter(x=sub[col], y=y, mode="markers", name=lab, customdata=cd, hovertemplate=ht,
+                                 marker=dict(color=colr, size=10, line=dict(color="white", width=1.5)),
+                                 visible=vis, showlegend=(i == 0)))
+
+buttons = []
+for i, (name, _) in enumerate(views):
+    v = [False] * (per * len(views)); v[i*per:(i+1)*per] = [True] * per
+    buttons.append(dict(label=name, method="update", args=[{"visible": v}, {"height": heights[i]}]))
+fig.update_layout(updatemenus=[dict(buttons=buttons, x=1, xanchor="right", y=1.02, yanchor="bottom")],
+                  legend=dict(orientation="h", x=0, y=1.0, yanchor="bottom", title_text="Year: "))
+fig.update_xaxes(title="Life expectancy at birth (years)", range=[15, 88], showgrid=True, gridcolor="#eee")
+fig.update_yaxes(title=None, tickfont=dict(size=11))
+style(fig, "Countries that started lowest moved the furthest",
+      "Each row is one country · light dot = 1960, middle = 1990, dark = 2019 · sorted by total gain",
+      height=heights[0]).show()
+```
+
+## Viz 3 — Heatmap: what happened *in between* 1960 and 2019? (TA suggestion)
+Each row is a region (overview) or a country (drill-down), each column a year. **Darker blue = longer life expectancy.**
+This makes setbacks visible that the 1960-vs-2019 comparison hides — e.g. the 1990s–2000s fade in southern Africa.
+**Drag a box over any area to zoom in** (double-click to reset), and use the dropdown to drill into a region.
+
+```{python}
+years = sorted(df.year.unique())
+reg_med = df.groupby(["region", "year"]).life_exp.median().unstack().reindex(REGIONS)
+
+views = [("All regions (median country)", reg_med)]
+for r in REGIONS:
+    m = df[df.region == r].pivot(index="country", columns="year", values="life_exp").reindex(columns=years)
+    m = m.loc[m[1960].sort_values(na_position="last").index]   # lowest 1960 start at the top
+    views.append((r, m))
+
+fig = go.Figure(); heights = []
+scale = [[0, "#f3f8fe"], [0.25, "#b6d5f8"], [0.5, "#519ced"], [0.75, "#1b64be"], [1, "#0e3d7e"]]
+for i, (name, m) in enumerate(views):
+    heights.append(max(380, 18 * len(m) + 180))
+    fig.add_trace(go.Heatmap(z=m.values.tolist(), x=years, y=list(m.index), colorscale=scale, zmin=20, zmax=85,
+                             xgap=0.5, ygap=1, visible=(i == 0), hoverongaps=False,
+                             colorbar=dict(title="Years", thickness=12, len=0.6),
+                             hovertemplate="<b>%{y}</b>, %{x}<br>Life expectancy: %{z:.1f} yrs<extra></extra>"))
+
+buttons = []
+for i, (name, _) in enumerate(views):
+    v = [j == i for j in range(len(views))]
+    buttons.append(dict(label=name, method="update", args=[{"visible": v}, {"height": heights[i]}]))
+fig.update_layout(updatemenus=[dict(buttons=buttons, x=1, xanchor="right", y=1.0, yanchor="bottom", pad=dict(b=30))], dragmode="zoom")
+fig.update_yaxes(autorange="reversed", title=None, tickfont=dict(size=11))
+fig.update_xaxes(dtick=10, title=None, side="top")
+style(fig, "Progress was steady in most regions — but not everywhere, every year",
+      "Darker = longer life · countries sorted by their 1960 value (lowest at top) · drag to zoom, dropdown to drill down",
+      height=heights[0]).show()
+```
+
+## Viz 4 — Did lower countries catch up? A neater scatterplot, one panel per region (TA suggestion)
+Each dot is a country: where it **started in 1960** (x) vs **how many years it gained** (y). Grey dots are all other countries
+for context. The **dark line is that region's trend**, the **dashed orange line is the global trend** — a dot or line *below*
+orange means the region gained less than the world average for its starting point. Use the dropdown to change the end year,
+so the chart no longer only compares 1960 with 2019.
+
+```{python}
+END_YEARS = [1980, 2000, 2019]
+piv = df.pivot(index="country", columns="year", values="life_exp")
+regmap = df.drop_duplicates("country").set_index("country").region
+
+fig = make_subplots(rows=2, cols=4, subplot_titles=REGIONS + ["All countries"],
+                    horizontal_spacing=0.035, vertical_spacing=0.13)
+per_year = 0; slopes = {}
+for k, end in enumerate(END_YEARS):
+    d = piv[[1960, end]].dropna(); d.columns = ["start", "end"]
+    d["gain"] = d.end - d.start; d["region"] = regmap
+    g_m, g_b = np.polyfit(d.start, d.gain, 1); xx = np.array([25, 75])
+    vis = (end == 2019); n0 = len(fig.data)
+    for p, r in enumerate(REGIONS + ["All"]):
+        row, col = p // 4 + 1, p % 4 + 1
+        sub = d if r == "All" else d[d.region == r]
+        rest = d if r == "All" else d[d.region != r]
+        if r != "All":
+            fig.add_trace(go.Scatter(x=rest.start.tolist(), y=rest.gain.tolist(), mode="markers", marker=dict(color=GREY, size=6),
+                                     hoverinfo="skip", showlegend=False, visible=vis), row=row, col=col)
+        fig.add_trace(go.Scatter(x=sub.start.tolist(), y=sub.gain.tolist(), mode="markers", text=list(sub.index), showlegend=False, visible=vis,
+                                 marker=dict(color=BLUE_MID, size=8, opacity=0.85, line=dict(color="white", width=1)),
+                                 hovertemplate=f"<b>%{{text}}</b><br>1960: %{{x:.1f}} yrs<br>Gained by {end}: %{{y:+.1f}} yrs<extra></extra>"),
+                      row=row, col=col)
+        fig.add_trace(go.Scatter(x=xx, y=g_m * xx + g_b, mode="lines", line=dict(color=ORANGE, width=2, dash="dash"),
+                                 name="Global trend", showlegend=(p == 0 and vis), visible=vis, hoverinfo="skip"), row=row, col=col)
+        if r != "All" and len(sub) >= 3:
+            m, b = np.polyfit(sub.start, sub.gain, 1)
+            xr = np.array([sub.start.min(), sub.start.max()])
+            fig.add_trace(go.Scatter(x=xr, y=m * xr + b, mode="lines", line=dict(color=BLUE_DARK, width=2.5),
+                                     name="Region trend", showlegend=(p == 0 and vis), visible=vis,
+                                     hovertemplate=f"{r} trend: each extra year of 1960 life expectancy → {m:+.2f} yrs of gain<extra></extra>"),
+                          row=row, col=col)
+            if end == 2019: slopes[r] = float(round(m, 2))
+    per_year = len(fig.data) - n0 if k == 0 else per_year
+
+counts = [per_year] * len(END_YEARS)
+buttons = []
+for k, end in enumerate(END_YEARS):
+    v = []
+    for j in range(len(END_YEARS)): v += [j == k] * counts[j]
+    buttons.append(dict(label=f"Gain 1960 → {end}", method="update", args=[{"visible": v}]))
+fig.update_layout(updatemenus=[dict(buttons=buttons, active=2, x=1, xanchor="right", y=1.08, yanchor="bottom")],
+                  legend=dict(orientation="h", x=0, y=-0.12, yanchor="top"))
+# same scales in every panel so they can be compared (set explicitly rather than linked)
+fig.update_xaxes(range=[22, 78], showgrid=True, gridcolor="#f0f0f0", dtick=10)
+fig.update_yaxes(range=[-16, 45], showgrid=True, gridcolor="#f0f0f0", zeroline=True, zerolinecolor="#bbb")
+fig.update_xaxes(showticklabels=False, row=1)
+for c in (2, 3, 4): fig.update_yaxes(showticklabels=False, col=c)
+fig.update_xaxes(title_text="Life expectancy in 1960", row=2)
+fig.update_yaxes(title_text="Years gained", col=1)
+fig.update_annotations(font_size=12)
+style(fig, "Lower starters gained more everywhere — but Sub-Saharan Africa gained less for its starting point",
+      "Blue = countries in that region · grey = everyone else · dark line = region trend · dashed orange = global trend",
+      height=720).show()
+print("Slope of region trend (1960→2019):", slopes)
+```
+
+## Takeaways — connecting back to the big question
+1. **The health gap narrowed.** The spread between the 90th- and 10th-percentile country fell from about 32 years in 1960 to about 21 years in 2019 (Viz 1).
+2. **It did not narrow steadily.** Progress stalled from roughly 1980 to 2000, driven by conflict (Cambodia, Rwanda) and the HIV/AIDS epidemic in southern Africa (Viz 1, Viz 3).
+3. **Countries that started lowest gained the most** (Viz 2, Viz 4): globally, each extra year of life expectancy in 1960 meant about half a year *less* gain by 2019, so the low starters caught up.
+4. **Most of the catching up came after 1980.** Switch Viz 4 to "Gain 1960 → 1980": the trend lines for Sub-Saharan Africa and East Asia are almost flat, so low starters weren't yet pulling ahead.
+5. **Region matters, not just starting point.** Every region shows the same downward slope, but Sub-Saharan Africa's trend line sits below the global one, so its countries gained less than other countries that started at the same level (Viz 4). This is the covariate story Group 5 asked for.
+
+**Link to Q1 and Q2:** Q1 asks whether *economic and education* gaps closed, and Q2 how public vs. private sectors differ. Health is where convergence is clearest,
+so a useful closing comparison for the dashboard is whether the countries that caught up on life expectancy are the same ones that caught up on GDP per capita.
